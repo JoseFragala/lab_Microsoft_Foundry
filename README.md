@@ -2,8 +2,9 @@
 
 This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. Today the chat streams text as it arrives and remembers earlier turns across restarts.
 
-**Current experiment** · Streaming responses  
-**Next experiment** · Token usage and latency
+**Latest experiment** · [Reasoning effort, token usage and latency](#reasoning-effort-experiment)
+
+**Next experiment** · Function calling
 
 ## Learning path
 
@@ -18,9 +19,9 @@ The table tracks the experiments in order. This repository contains the current 
 | 05 | Continue a conversation with `previous_response_id` | Complete |
 | 06 | Manage conversation context manually | Complete |
 | 07 | Persist conversation history with SQLite | Complete |
-| 08 | Stream responses | In testing |
-| 09 | Monitor token usage and latency | Next |
-| 10 | Function calling | Planned |
+| 08 | Stream responses | Complete |
+| 09 | Monitor token usage and latency | Complete |
+| 10 | Function calling | Next |
 | 11 | Structured outputs | Planned |
 | 12 | Embeddings | Planned |
 | 13 | Retrieval-augmented generation (RAG) | Planned |
@@ -56,10 +57,38 @@ The client also accepts `https://<resource>.services.ai.azure.com/openai/v1/`. I
 
 SQLite stores completed turns in plain text in `conversations.db` in the working directory. Each request sends the entire local history plus the new question to Azure with `store=False`. Avoid sensitive prompts. Longer conversations can increase input token usage and cost. Clearing the local database does not retract previous requests.
 
-## Next experiment
+## Reasoning effort experiment
 
-Compare the same question in a fresh chat and after several turns. Record input, output and total token counts from the completed response. Measure time to the first nonempty text fragment and total elapsed time separately. Keep the deployment fixed and repeat each run to compare medians. Record only aggregate measurements, without prompt text or credentials.
+Each run used the same Portuguese prompt. Its English translation is “Explain the difference between Azure Functions and Azure App Service in up to 100 words.”
+
+| Effort | Total latency (s) | Approx. TTFT (s) | Effective TPS |
+| --- | ---: | ---: | ---: |
+| Low | 7.067145 | 5.62 | 36.08 |
+| Medium | 12.603616 | 11.39 | 70.69 |
+| High | 24.091542 | 22.82 | 83.97 |
+
+| Effort | Input | Cached input | Reasoning | Non-reasoning output | Total output | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 35 | 0 | 64 | 191 | 255 | 290 |
+| Medium | 35 | 0 | 768 | 123 | 891 | 926 |
+| High | 35 | 0 | 1,856 | 167 | 2,023 | 2,058 |
+
+Low effort returned the first text fastest and used the fewest tokens. High effort took 3.41 times as long and used 7.10 times as many total tokens as low effort. These observations cover one run per setting. The experiment did not measure answer quality.
+
+**How to read the metrics.** Timing starts just before the request. Approximate time to first token (TTFT) ends at the first nonempty text fragment. Total latency ends at the completion event. Effective tokens per second (TPS) divides all output tokens, including reasoning, by total latency in seconds. This explains why high effort had the highest TPS even though the user waited longest for text.
+
+### Run your own comparison
+
+Use a deployment that supports all three effort levels. Run one command at a time, enter the same prompt and type `/exit` before starting the next run. Use a fresh working directory with no existing chat history for each trial, or use `/clear` if you want to delete the current local history.
+
+```powershell
+.\.venv\Scripts\python.exe main.py --effort low
+.\.venv\Scripts\python.exe main.py --effort medium
+.\.venv\Scripts\python.exe main.py --effort high
+```
+
+Omit `--effort` to use the deployment default. Repeat each setting several times and compare medians to reduce the impact of timing variation.
 
 ## Offline tests
 
-Run `python -m unittest -v` to check streaming, interrupted responses and history clearing using a simulated client and an in-memory database. No Azure connection is needed.
+Run `python -m unittest -v` to check streaming, metrics, reasoning settings, interrupted responses and history clearing using a simulated client and an in-memory database. No Azure connection is needed.

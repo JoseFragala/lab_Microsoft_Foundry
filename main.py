@@ -1,31 +1,62 @@
+import argparse
 import os
+import time
 from contextlib import closing
 from urllib.parse import urlsplit
 
 from database import clear_history, load_history, open_database, save_turn
 
 
-def stream_answer(client, deployment, messages):
+def print_metrics(elapsed, ttft, usage):
+    print("\n----- Metrics -----")
+    print(f"Total latency: {elapsed:.6f}s")
+    if ttft is not None:
+        print(f"Approximate TTFT: {ttft:.2f}s")
+    if usage is not None:
+        reasoning = getattr(usage.output_tokens_details, "reasoning_tokens", None)
+        cached = getattr(usage.input_tokens_details, "cached_tokens", None)
+        if reasoning is not None:
+            print(f"Reasoning tokens: {reasoning}")
+            print(f"Non-reasoning output tokens: {usage.output_tokens - reasoning}")
+        if cached is not None:
+            print(f"Cached tokens: {cached}")
+        print(f"Input tokens: {usage.input_tokens}")
+        print(f"Output tokens: {usage.output_tokens}")
+        print(f"Total tokens: {usage.total_tokens}")
+        if elapsed > 0:
+            print(f"Effective TPS: {usage.output_tokens / elapsed:.2f}")
+    print("-------------------")
+
+
+def stream_answer(client, deployment, messages, effort=None):
     fragments = []
+    options = {"reasoning": {"effort": effort}} if effort else {}
+    ttft = None
+    started = time.perf_counter()
     with client.responses.create(
         model=deployment,
         instructions="You are an expert Azure instructor.",
         input=messages,
         store=False,
         stream=True,
+        **options,
     ) as stream:
         for event in stream:
             if event.type == "response.output_text.delta":
+                if ttft is None and event.delta:
+                    ttft = time.perf_counter() - started
                 fragments.append(event.delta)
                 print(event.delta, end="", flush=True)
             elif event.type == "response.completed":
+                elapsed = time.perf_counter() - started
+                print_metrics(elapsed, ttft, event.response.usage)
                 return "".join(fragments)
             elif event.type in {"response.failed", "response.incomplete", "error"}:
                 break
     return None
 
 
-def chat(client, deployment, connection):
+def chat(client, deployment, connection, effort=None):
     history = load_history(connection)
     print(f"Loaded {len(history)} messages. Type /clear or /exit.")
     while True:
@@ -42,16 +73,20 @@ def chat(client, deployment, connection):
 
         messages = history + [{"role": "user", "content": question}]
         print("AI: ", end="", flush=True)
-        answer = stream_answer(client, deployment, messages)
-        print()
+        answer = stream_answer(client, deployment, messages, effort)
         if not answer:
-            print("No complete text response. This turn was not saved.")
+            print("\nNo complete text response. This turn was not saved.")
             continue
         save_turn(connection, question, answer)
         history = messages + [{"role": "assistant", "content": answer}]
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Stream a Microsoft Foundry chat with metrics.")
+    parser.add_argument("--effort", choices=("low", "medium", "high"),
+                        help="Reasoning effort for supported deployments")
+    args = parser.parse_args()
+
     from azure.identity import DefaultAzureCredential, get_bearer_token_provider
     from openai import OpenAI
 
@@ -69,7 +104,7 @@ def main():
         provider = get_bearer_token_provider(credential, "https://ai.azure.com/.default")
         with OpenAI(base_url=endpoint, api_key=provider) as client:
             with closing(open_database()) as connection:
-                chat(client, deployment, connection)
+                chat(client, deployment, connection, args.effort)
 
 
 if __name__ == "__main__":
