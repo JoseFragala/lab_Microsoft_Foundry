@@ -4,7 +4,7 @@ This Python lab started with a single question hardcoded in the script. The next
 
 **Latest experiment** · [Reasoning effort, token usage and latency](#reasoning-effort-experiment)
 
-**Next experiment** · Function calling
+**In progress** · [Tool calling with a local inventory lookup](#tool-calling)
 
 ## Learning path
 
@@ -21,11 +21,23 @@ The table tracks the experiments in order. This repository contains the current 
 | 07 | Persist conversation history with SQLite | Complete |
 | 08 | Stream responses | Complete |
 | 09 | Monitor token usage and latency | Complete |
-| 10 | Function calling | Next |
+| 10 | Tool calling (function calling) | In progress |
 | 11 | Structured outputs | Planned |
 | 12 | Embeddings | Planned |
 | 13 | Retrieval-augmented generation (RAG) | Planned |
 | 14 | AI agents | Planned |
+
+## Tool calling
+
+The first step is a local Python function, `check_inventory(product_id)`. Run `python tools.py` to try three sample lookups without an Azure connection.
+
+| Product ID | Expected result |
+| --- | --- |
+| 1001 | Upright Freezer, 15 units in stock |
+| 1003 | Electric Fryer, zero units in stock |
+| 9999 | Product not found |
+
+The function returns the name, stock count and price for a known product, even when stock is zero. An unknown ID returns an error. The next step is to describe the function to the model, handle its tool call and send the result back.
 
 ## Run the chat
 
