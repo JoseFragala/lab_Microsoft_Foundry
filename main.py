@@ -1,7 +1,7 @@
 import argparse
 import os
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from urllib.parse import urlsplit
 
 from database import clear_history, load_history, open_database, save_turn
@@ -87,6 +87,12 @@ def main():
                         help="Reasoning effort for supported deployments")
     args = parser.parse_args()
 
+    with foundry_client() as (client, deployment), closing(open_database()) as connection:
+        chat(client, deployment, connection, args.effort)
+
+
+@contextmanager
+def foundry_client():
     from azure.identity import DefaultAzureCredential, get_bearer_token_provider
     from openai import OpenAI
 
@@ -103,8 +109,7 @@ def main():
     with DefaultAzureCredential() as credential:
         provider = get_bearer_token_provider(credential, "https://ai.azure.com/.default")
         with OpenAI(base_url=endpoint, api_key=provider) as client:
-            with closing(open_database()) as connection:
-                chat(client, deployment, connection, args.effort)
+            yield client, deployment
 
 
 if __name__ == "__main__":

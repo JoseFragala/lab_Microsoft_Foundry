@@ -2,9 +2,9 @@
 
 This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. Today the chat streams text as it arrives and remembers earlier turns across restarts.
 
-**Latest experiment** · [Reasoning effort, token usage and latency](#reasoning-effort-experiment)
+**Latest experiment** · [Tool calling with a local inventory lookup](#tool-calling)
 
-**In progress** · [Tool calling with a local inventory lookup](#tool-calling)
+**Previous experiment** · [Reasoning effort, token usage and latency](#reasoning-effort-experiment)
 
 ## Learning path
 
@@ -21,7 +21,7 @@ The table tracks the experiments in order. This repository contains the current 
 | 07 | Persist conversation history with SQLite | Complete |
 | 08 | Stream responses | Complete |
 | 09 | Monitor token usage and latency | Complete |
-| 10 | Tool calling (function calling) | In progress |
+| 10 | Tool calling (function calling) | Complete |
 | 11 | Structured outputs | Planned |
 | 12 | Embeddings | Planned |
 | 13 | Retrieval-augmented generation (RAG) | Planned |
@@ -37,7 +37,9 @@ The first step is a local Python function, `check_inventory(product_id)`. Run `p
 | 1003 | Electric Fryer, zero units in stock |
 | 9999 | Product not found |
 
-The function returns the name, stock count and price for a known product, even when stock is zero. An unknown ID returns an error. The next step is to describe the function to the model, handle its tool call and send the result back.
+After the [Azure setup](#run-the-chat), run `python function_calling.py` with a deployment that supports tool calling and low reasoning effort. Try asking “How many units of products 1001 and 1003 are available?”
+
+The script prints each lookup and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches five requests.
 
 ## Run the chat
 
