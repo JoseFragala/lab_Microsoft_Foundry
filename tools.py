@@ -8,6 +8,23 @@ def check_inventory(product_id: int):
     return products.get(product_id, {"error": "Product not found"})
 
 
+def check_shipping(cep: str):
+    rates = {"14805429": 49.90, "14015000": 89.90, "01001000": 129.90}
+    cep = cep.replace("-", "")
+    if cep not in rates:
+        return {"error": "Shipping unavailable for this CEP"}
+    return {"cep": cep, "shipping": rates[cep]}
+
+
+def calculate_total(unit_price: float, quantity: int, shipping: float):
+    subtotal = unit_price * quantity
+    return {
+        "subtotal": round(subtotal, 2),
+        "shipping": shipping,
+        "total": round(subtotal + shipping, 2),
+    }
+
+
 if __name__ == "__main__":
     for product_id in (1001, 1003, 9999):
         print(product_id, check_inventory(product_id))

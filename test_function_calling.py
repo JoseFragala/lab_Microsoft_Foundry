@@ -35,3 +35,25 @@ class InventoryTests(unittest.TestCase):
         client.responses.create.return_value = SimpleNamespace(output=[], output_text="Hi")
         self.assertEqual(ask(client, "model", "Hello"), "Hi")
         client.responses.create.assert_called_once()
+
+    def test_shipping_and_total(self):
+        client = Mock()
+        shipping = SimpleNamespace(
+            type="function_call", name="check_shipping", call_id="shipping",
+            arguments=json.dumps({"cep": "01001-000"}),
+        )
+        total = SimpleNamespace(
+            type="function_call", name="calculate_total", call_id="total",
+            arguments=json.dumps({"unit_price": 2999.90, "quantity": 2, "shipping": 129.90}),
+        )
+        client.responses.create.side_effect = [
+            SimpleNamespace(output=[shipping]),
+            SimpleNamespace(output=[total]),
+            SimpleNamespace(output=[], output_text="Done"),
+        ]
+        self.assertEqual(ask(client, "model", "Quote with shipping"), "Done")
+        history = client.responses.create.call_args.kwargs["input"]
+        self.assertEqual(json.loads(history[2]["output"]), {"cep": "01001000", "shipping": 129.90})
+        self.assertEqual(json.loads(history[4]["output"]), {
+            "subtotal": 5999.80, "shipping": 129.90, "total": 6129.70,
+        })

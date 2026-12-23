@@ -2,7 +2,7 @@
 
 This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. Today the chat streams text as it arrives and remembers earlier turns across restarts.
 
-**Latest experiment** · [Tool calling with a local inventory lookup](#tool-calling)
+**Latest experiment** · [Tool calling for inventory, shipping and order totals](#tool-calling)
 
 **Previous experiment** · [Reasoning effort, token usage and latency](#reasoning-effort-experiment)
 
@@ -39,7 +39,9 @@ The first step is a local Python function, `check_inventory(product_id)`. Run `p
 
 After the [Azure setup](#run-the-chat), run `python function_calling.py` with a deployment that supports tool calling and low reasoning effort. Try asking “How many units of products 1001 and 1003 are available?”
 
-The script prints each lookup and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches five requests.
+To try all three tools, ask “How much do two units of product 1001 cost with shipping to CEP 14805-429?” The sample shipping rate is R$49.90, bringing the total to R$6,049.70.
+
+The script prints each tool call and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches five requests.
 
 ## Run the chat
 
