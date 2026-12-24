@@ -35,9 +35,7 @@ def chat(connection, answer_turn):
 
 def main():
     def answer_turn(messages):
-        answer = run_agent(client, deployment, messages)
-        print(f"AI: {answer}")
-        return answer
+        return run_agent(client, deployment, messages)
 
     with foundry_client() as (client, deployment), closing(open_database()) as connection:
         chat(connection, answer_turn)

@@ -24,17 +24,28 @@ class ChatTests(unittest.TestCase):
         client = Mock()
         call = SimpleNamespace(type="function_call", name="check_inventory",
                                arguments='{"product_id": 1001}', call_id="lookup")
+        def completed(output, text=""):
+            response = SimpleNamespace(status="completed", output=output, output_text=text)
+            return SimpleNamespace(type="response.completed", response=response)
+
+        def delta(text):
+            return SimpleNamespace(type="response.output_text.delta", delta=text)
+
         client.responses.create.side_effect = [
-            SimpleNamespace(status="completed", output=[call]),
-            SimpleNamespace(status="completed", output=[], output_text="15 units"),
-            RuntimeError("interrupted"),
-            SimpleNamespace(status="completed", output=[], output_text="Yes"),
+            nullcontext([completed([call])]),
+            nullcontext([delta("15 "), delta("units"), completed([], "15 units")]),
+            nullcontext([delta("Partial")]),
+            nullcontext([completed([], "Yes")]),
         ]
+        output = StringIO()
         with closing(open_database(":memory:")) as connection:
             commands = ["Stock?", "Failed turn", "Enough for two?", "sair"]
-            with patch("builtins.input", side_effect=commands):
+            with patch("builtins.input", side_effect=commands), redirect_stdout(output):
                 chat(connection, lambda messages: run_agent(client, "test", messages))
             rows = load_history(connection)
+        self.assertEqual(output.getvalue().count("15 units"), 1)
+        self.assertIn("Stream ended without", output.getvalue())
+        self.assertTrue(all(req.kwargs["stream"] for req in client.responses.create.call_args_list))
         self.assertEqual([row["content"] for row in rows],
                          ["Stock?", "15 units", "Enough for two?", "Yes"])
         self.assertEqual(client.responses.create.call_args.kwargs["input"], rows[:3])

@@ -1,6 +1,6 @@
 # Microsoft Foundry Lab
 
-This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. The chat now uses tools and remembers completed turns across restarts.
+This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. The chat streams answers as they arrive, uses tools and remembers completed turns across restarts.
 
 **Latest experiment** · [Tool calling for inventory, shipping and order totals](#tool-calling)
 
@@ -45,7 +45,7 @@ After the [Azure setup](#run-the-chat), run `python main.py` with a deployment t
 
 To try all three tools, ask “How much do two units of product 1001 cost with shipping to CEP 14805-429?” The sample shipping rate is R$49.90, bringing the total to R$6,049.70.
 
-The script prints each tool call and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches ten requests. Unknown tools and invalid arguments return errors to the model so it can retry. An incomplete response stops the loop.
+The script prints each tool call and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches ten requests. Unknown tools and invalid arguments return errors to the model so it can retry. The agent executes tools only after the stream completes. If a stream fails or ends early, the chat discards the interrupted turn.
 
 ## Run the chat
 

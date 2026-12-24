@@ -1,9 +1,15 @@
 import json
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from function_calling import ask
+
+
+def completed_stream(output, output_text=""):
+    response = SimpleNamespace(status="completed", output=output, output_text=output_text)
+    return nullcontext([SimpleNamespace(type="response.completed", response=response)])
 
 
 class InventoryTests(unittest.TestCase):
@@ -16,8 +22,8 @@ class InventoryTests(unittest.TestCase):
                 arguments=json.dumps({"product_id": product_id}),
             ))
         client.responses.create.side_effect = [
-            SimpleNamespace(status="completed", output=items),
-            SimpleNamespace(status="completed", output=[], output_text="Done"),
+            completed_stream(items),
+            completed_stream([], output_text="Done"),
         ]
         self.assertEqual(ask(client, "model", "Check inventory"), "Done")
         request = client.responses.create.call_args.kwargs
@@ -32,7 +38,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_direct_answer(self):
         client = Mock()
-        client.responses.create.return_value = SimpleNamespace(status="completed", output=[], output_text="Hi")
+        client.responses.create.return_value = completed_stream([], output_text="Hi")
         self.assertEqual(ask(client, "model", "Hello"), "Hi")
         client.responses.create.assert_called_once()
 
@@ -47,9 +53,9 @@ class InventoryTests(unittest.TestCase):
             arguments=json.dumps({"unit_price": 2999.90, "quantity": 2, "shipping": 129.90}),
         )
         client.responses.create.side_effect = [
-            SimpleNamespace(status="completed", output=[shipping]),
-            SimpleNamespace(status="completed", output=[total]),
-            SimpleNamespace(status="completed", output=[], output_text="Done"),
+            completed_stream([shipping]),
+            completed_stream([total]),
+            completed_stream([], output_text="Done"),
         ]
         self.assertEqual(ask(client, "model", "Quote with shipping"), "Done")
         history = client.responses.create.call_args.kwargs["input"]
@@ -67,8 +73,8 @@ class InventoryTests(unittest.TestCase):
             ])
         ]
         client.responses.create.side_effect = [
-            SimpleNamespace(status="completed", output=calls),
-            SimpleNamespace(status="completed", output=[], output_text="Retry"),
+            completed_stream(calls),
+            completed_stream([], output_text="Retry"),
         ]
         self.assertEqual(ask(client, "model", "Quote"), "Retry")
         outputs = client.responses.create.call_args.kwargs["input"][-3:]
@@ -78,7 +84,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_incomplete_response_stops_loop(self):
         client = Mock()
-        client.responses.create.return_value = SimpleNamespace(status="incomplete")
+        client.responses.create.return_value = nullcontext([SimpleNamespace(type="response.incomplete")])
         with self.assertRaisesRegex(RuntimeError, "incomplete"):
             ask(client, "model", "Quote")
         client.responses.create.assert_called_once()
@@ -87,7 +93,7 @@ class InventoryTests(unittest.TestCase):
         client = Mock()
         call = SimpleNamespace(type="function_call", name="check_inventory",
                                arguments='{"product_id": 1001}', call_id="inventory")
-        client.responses.create.return_value = SimpleNamespace(status="completed", output=[call])
+        client.responses.create.return_value = completed_stream([call])
         with self.assertRaisesRegex(RuntimeError, "10 model requests"):
             ask(client, "model", "Quote")
         self.assertEqual(client.responses.create.call_count, 10)

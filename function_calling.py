@@ -10,4 +10,4 @@ def ask(client, deployment, question):
 
 if __name__ == "__main__":
     with foundry_client() as (client, deployment):
-        print("AI:", ask(client, deployment, input("You: ")))
+        ask(client, deployment, input("You: "))

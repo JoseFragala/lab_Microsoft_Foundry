@@ -15,24 +15,47 @@ def execute_tool(call):
         return {"error": "Invalid arguments"}
 
 
+def stream_response(client, deployment, history):
+    started = False
+    with client.responses.create(
+        model=deployment,
+        instructions=(
+            "You are a sales assistant. Use check_inventory for product details and check_shipping for freight. "
+            "Check availability before calculating a purchase. "
+            "Use calculate_total with their results for order totals. Never invent data."
+        ),
+        input=history.copy(),
+        tools=TOOLS,
+        reasoning={"effort": "low"},
+        store=False,
+        include=["reasoning.encrypted_content"],
+        stream=True,
+    ) as stream:
+        try:
+            for event in stream:
+                if event.type == "response.output_text.delta" and event.delta:
+                    if not started:
+                        print("AI: ", end="")
+                        started = True
+                    print(event.delta, end="", flush=True)
+                elif event.type == "response.completed":
+                    if not started and event.response.output_text:
+                        print("AI:", event.response.output_text)
+                    return event.response
+                elif event.type in {"response.failed", "response.incomplete", "error"}:
+                    raise RuntimeError(f"Generation failed: {event.type}")
+        finally:
+            if started:
+                print()
+    raise RuntimeError("Stream ended without a completed response.")
+
+
 def run_agent(client, deployment, messages) -> str:
     """Keep tool calls and reasoning local to this turn."""
     history = messages.copy()
     for iteration in range(MAX_ITERATIONS):
         print(f"--- Iteration {iteration + 1} ---")
-        response = client.responses.create(
-            model=deployment,
-            instructions=(
-                "You are a sales assistant. Use check_inventory for product details and check_shipping for freight. "
-                "Check availability before calculating a purchase. "
-                "Use calculate_total with their results for order totals. Never invent data."
-            ),
-            input=history.copy(),
-            tools=TOOLS,
-            reasoning={"effort": "low"},
-            store=False,
-            include=["reasoning.encrypted_content"],
-        )
+        response = stream_response(client, deployment, history)
         if response.status != "completed":
             raise RuntimeError(f"Response not completed: {response.status}")
         calls = [item for item in response.output if item.type == "function_call"]
