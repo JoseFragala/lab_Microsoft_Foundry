@@ -5,7 +5,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from database import load_history, open_database, save_turn
-from main import chat, stream_answer
+from agent import run_agent
+from main import chat
+from streaming import stream_answer
 
 
 class ChatTests(unittest.TestCase):
@@ -15,8 +17,27 @@ class ChatTests(unittest.TestCase):
         with closing(open_database(":memory:")) as connection:
             save_turn(connection, "First question", "First answer")
             with patch("builtins.input", side_effect=commands), redirect_stdout(StringIO()):
-                chat(client, "test", connection)
+                chat(connection, lambda messages: stream_answer(client, "test", messages))
             return load_history(connection), client
+
+    def test_agent_keeps_only_completed_turns_in_history(self):
+        client = Mock()
+        call = SimpleNamespace(type="function_call", name="check_inventory",
+                               arguments='{"product_id": 1001}', call_id="lookup")
+        client.responses.create.side_effect = [
+            SimpleNamespace(status="completed", output=[call]),
+            SimpleNamespace(status="completed", output=[], output_text="15 units"),
+            RuntimeError("interrupted"),
+            SimpleNamespace(status="completed", output=[], output_text="Yes"),
+        ]
+        with closing(open_database(":memory:")) as connection:
+            commands = ["Stock?", "Failed turn", "Enough for two?", "sair"]
+            with patch("builtins.input", side_effect=commands):
+                chat(connection, lambda messages: run_agent(client, "test", messages))
+            rows = load_history(connection)
+        self.assertEqual([row["content"] for row in rows],
+                         ["Stock?", "15 units", "Enough for two?", "Yes"])
+        self.assertEqual(client.responses.create.call_args.kwargs["input"], rows[:3])
 
     def test_stream_uses_history_and_saves_one_turn(self):
         events = [
@@ -57,7 +78,7 @@ class ChatTests(unittest.TestCase):
                 client = Mock()
                 client.responses.create.return_value = nullcontext(events)
                 output = StringIO()
-                with patch("main.time.perf_counter", side_effect=[0, 5.62, 7.067145]), redirect_stdout(output):
+                with patch("streaming.time.perf_counter", side_effect=[0, 5.62, 7.067145]), redirect_stdout(output):
                     stream_answer(client, "test", [], effort)
                 self.assertEqual(client.responses.create.call_args.kwargs["reasoning"], {"effort": effort})
                 for line in (

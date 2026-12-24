@@ -1,6 +1,6 @@
 # Microsoft Foundry Lab
 
-This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. Today the chat streams text as it arrives and remembers earlier turns across restarts.
+This Python lab started with a single question hardcoded in the script. The next version read a prompt from the terminal. The chat now uses tools and remembers completed turns across restarts.
 
 **Latest experiment** · [Tool calling for inventory, shipping and order totals](#tool-calling)
 
@@ -37,7 +37,11 @@ The first step is a local Python function, `check_inventory(product_id)`. Run `p
 | 1003 | Electric Fryer, zero units in stock |
 | 9999 | Product not found |
 
-After the [Azure setup](#run-the-chat), run `python function_calling.py` with a deployment that supports tool calling and low reasoning effort. Try asking “How many units of products 1001 and 1003 are available?”
+`main.py` handles the conversation, `agent.py` runs the tool loop, and `tools.py` defines the available functions. `database.py` saves only completed question and answer pairs. `foundry.py` manages the Azure client.
+
+`function_calling.py` is a standalone teaching example for one question. The chat does not import it.
+
+After the [Azure setup](#run-the-chat), run `python main.py` with a deployment that supports tool calling and low reasoning effort. Try asking “How many units of products 1001 and 1003 are available?”
 
 To try all three tools, ask “How much do two units of product 1001 cost with shipping to CEP 14805-429?” The sample shipping rate is R$49.90, bringing the total to R$6,049.70.
 
@@ -67,9 +71,9 @@ The client also accepts `https://<resource>.services.ai.azure.com/openai/v1/`. I
 
 ## Try a conversation
 
-1. Ask `What is an Azure resource group?` and watch the answer appear in fragments.
-2. Type `/exit`, restart the program and ask `Can you give me an example of that?` to check persistent context.
-3. Type `/clear` to remove the local history and start a fresh conversation.
+1. Ask `How many units of product 1001 are available?`
+2. Type `/exit` or `sair`, restart the program and ask `How much would two cost with shipping to 14805-429?` to check persistent context.
+3. Type `/clear` or `limpar` to remove the local history and start a fresh conversation.
 
 SQLite stores completed turns in plain text in `conversations.db` in the working directory. Each request sends the entire local history plus the new question to Azure with `store=False`. Avoid sensitive prompts. Longer conversations can increase input token usage and cost. Clearing the local database does not retract previous requests.
 
@@ -95,16 +99,16 @@ Low effort returned the first text fastest and used the fewest tokens. High effo
 
 ### Run your own comparison
 
-Use a deployment that supports all three effort levels. Run one command at a time, enter the same prompt and type `/exit` before starting the next run. Use a fresh working directory with no existing chat history for each trial, or use `/clear` if you want to delete the current local history.
+Run the separate streaming experiment with a deployment that supports all three effort levels. Run one command at a time, enter the same prompt and type `/exit` before starting the next run. Use a fresh working directory with no existing chat history for each trial, or use `/clear` if you want to delete the current local history.
 
 ```powershell
-.\.venv\Scripts\python.exe main.py --effort low
-.\.venv\Scripts\python.exe main.py --effort medium
-.\.venv\Scripts\python.exe main.py --effort high
+.\.venv\Scripts\python.exe streaming.py --effort low
+.\.venv\Scripts\python.exe streaming.py --effort medium
+.\.venv\Scripts\python.exe streaming.py --effort high
 ```
 
 Omit `--effort` to use the deployment default. Repeat each setting several times and compare medians to reduce the impact of timing variation.
 
 ## Offline tests
 
-Run `python -m unittest -v` to check streaming, metrics, reasoning settings, interrupted responses and history clearing using a simulated client and an in-memory database. No Azure connection is needed.
+Run `python -m unittest -v` to check tool calls, recovery after failed turns, streaming, metrics, reasoning settings, interrupted responses and history clearing using a simulated client and an in-memory database. No Azure connection is needed.
