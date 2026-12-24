@@ -16,8 +16,8 @@ class InventoryTests(unittest.TestCase):
                 arguments=json.dumps({"product_id": product_id}),
             ))
         client.responses.create.side_effect = [
-            SimpleNamespace(output=items),
-            SimpleNamespace(output=[], output_text="Done"),
+            SimpleNamespace(status="completed", output=items),
+            SimpleNamespace(status="completed", output=[], output_text="Done"),
         ]
         self.assertEqual(ask(client, "model", "Check inventory"), "Done")
         request = client.responses.create.call_args.kwargs
@@ -32,7 +32,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_direct_answer(self):
         client = Mock()
-        client.responses.create.return_value = SimpleNamespace(output=[], output_text="Hi")
+        client.responses.create.return_value = SimpleNamespace(status="completed", output=[], output_text="Hi")
         self.assertEqual(ask(client, "model", "Hello"), "Hi")
         client.responses.create.assert_called_once()
 
@@ -47,9 +47,9 @@ class InventoryTests(unittest.TestCase):
             arguments=json.dumps({"unit_price": 2999.90, "quantity": 2, "shipping": 129.90}),
         )
         client.responses.create.side_effect = [
-            SimpleNamespace(output=[shipping]),
-            SimpleNamespace(output=[total]),
-            SimpleNamespace(output=[], output_text="Done"),
+            SimpleNamespace(status="completed", output=[shipping]),
+            SimpleNamespace(status="completed", output=[total]),
+            SimpleNamespace(status="completed", output=[], output_text="Done"),
         ]
         self.assertEqual(ask(client, "model", "Quote with shipping"), "Done")
         history = client.responses.create.call_args.kwargs["input"]
@@ -57,3 +57,37 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(json.loads(history[4]["output"]), {
             "subtotal": 5999.80, "shipping": 129.90, "total": 6129.70,
         })
+
+    def test_tool_errors_are_returned_to_model(self):
+        client = Mock()
+        calls = [
+            SimpleNamespace(type="function_call", name=name, arguments=args, call_id=str(i))
+            for i, (name, args) in enumerate([
+                ("unknown", "{}"), ("check_inventory", "{"), ("check_shipping", '{"cep": 123}'),
+            ])
+        ]
+        client.responses.create.side_effect = [
+            SimpleNamespace(status="completed", output=calls),
+            SimpleNamespace(status="completed", output=[], output_text="Retry"),
+        ]
+        self.assertEqual(ask(client, "model", "Quote"), "Retry")
+        outputs = client.responses.create.call_args.kwargs["input"][-3:]
+        self.assertEqual([item["call_id"] for item in outputs], ["0", "1", "2"])
+        self.assertEqual([json.loads(item["output"])["error"] for item in outputs],
+                         ["Unauthorized tool", "Invalid arguments", "Invalid arguments"])
+
+    def test_incomplete_response_stops_loop(self):
+        client = Mock()
+        client.responses.create.return_value = SimpleNamespace(status="incomplete")
+        with self.assertRaisesRegex(RuntimeError, "incomplete"):
+            ask(client, "model", "Quote")
+        client.responses.create.assert_called_once()
+
+    def test_iteration_limit(self):
+        client = Mock()
+        call = SimpleNamespace(type="function_call", name="check_inventory",
+                               arguments='{"product_id": 1001}', call_id="inventory")
+        client.responses.create.return_value = SimpleNamespace(status="completed", output=[call])
+        with self.assertRaisesRegex(RuntimeError, "10 model requests"):
+            ask(client, "model", "Quote")
+        self.assertEqual(client.responses.create.call_count, 10)

@@ -41,7 +41,7 @@ After the [Azure setup](#run-the-chat), run `python function_calling.py` with a 
 
 To try all three tools, ask “How much do two units of product 1001 cost with shipping to CEP 14805-429?” The sample shipping rate is R$49.90, bringing the total to R$6,049.70.
 
-The script prints each tool call and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches five requests.
+The script prints each tool call and sends the result back with its call ID. With `store=False`, it carries forward the model output, including encrypted reasoning, until the model answers or reaches ten requests. Unknown tools and invalid arguments return errors to the model so it can retry. An incomplete response stops the loop.
 
 ## Run the chat
 
