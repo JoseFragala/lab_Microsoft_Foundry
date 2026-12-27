@@ -25,7 +25,12 @@ class ChatTests(unittest.TestCase):
         call = SimpleNamespace(type="function_call", name="check_inventory",
                                arguments='{"product_id": 1001}', call_id="lookup")
         def completed(output, text=""):
-            response = SimpleNamespace(status="completed", output=output, output_text=text)
+            usage = SimpleNamespace(
+                input_tokens=100, output_tokens=20,
+                input_tokens_details=SimpleNamespace(cached_tokens=40 if output else 0),
+                output_tokens_details=SimpleNamespace(reasoning_tokens=3),
+            )
+            response = SimpleNamespace(status="completed", output=output, output_text=text, usage=usage)
             return SimpleNamespace(type="response.completed", response=response)
 
         def delta(text):
@@ -44,6 +49,9 @@ class ChatTests(unittest.TestCase):
                 chat(connection, lambda messages: run_agent(client, "test", messages))
             rows = load_history(connection)
         self.assertEqual(output.getvalue().count("15 units"), 1)
+        self.assertIn("Cached tokens: 40", output.getvalue())
+        self.assertIn("Estimated cost: US$ 0.000605", output.getvalue())
+        self.assertIn("Estimated cost: US$ 0.000325", output.getvalue())
         self.assertIn("Stream ended without", output.getvalue())
         self.assertTrue(all(req.kwargs["stream"] for req in client.responses.create.call_args_list))
         self.assertEqual([row["content"] for row in rows],
